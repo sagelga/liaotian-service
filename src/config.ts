@@ -1,5 +1,5 @@
 export const config = {
-  authSecret: process.env.AUTH_SECRET ?? '',
-  claudeApiKey: process.env.CLAUDE_API_KEY ?? '',
-  elevenlabsApiKey: process.env.ELEVENLABS_API_KEY ?? '',
+  get authSecret() { return process?.env?.AUTH_SECRET ?? '' },
+  get claudeApiKey() { return process?.env?.CLAUDE_API_KEY ?? '' },
+  get elevenlabsApiKey() { return process?.env?.ELEVENLABS_API_KEY ?? '' },
 };
