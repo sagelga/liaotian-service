@@ -8,6 +8,17 @@ import type { D1Database } from '@cloudflare/workers-types'
 const SESSION_COOKIE_NAME = 'session_token'
 const SESSION_EXPIRY_SECONDS = 60 * 60 * 24 * 30
 
+export interface AuthUser {
+  id: string
+  email: string
+  display_name: string
+  avatar_url: string
+  world_level: 'A' | 'B' | 'C'
+  xp_total: number
+  assessment_taken_at: number | null
+  created_at: number
+}
+
 interface GoogleTokenResponse {
   access_token: string
   expires_in: number
@@ -225,4 +236,5 @@ auth.get('/session', async (c) => {
 })
 
 export { getSession }
+export type { AuthUser }
 export default auth

@@ -1,17 +1,8 @@
 import { Context, Next } from 'hono'
-import { getSession } from '../routes/auth'
+import { getSession, type AuthUser } from '../routes/auth'
 import { db, getUserById } from '../services/d1'
 
-export interface AuthUser {
-  id: string
-  email: string
-  display_name: string
-  avatar_url: string
-  world_level: 'A' | 'B' | 'C'
-  xp_total: number
-  assessment_taken_at: number | null
-  created_at: number
-}
+export type { AuthUser }
 
 export async function authMiddleware(c: Context, next: Next) {
   const session = await getSession(c)
@@ -35,4 +26,12 @@ export async function authMiddleware(c: Context, next: Next) {
 
   c.set('user', user)
   await next()
+}
+
+export function getCurrentUser(c: Context): AuthUser {
+  const user = c.get('user')
+  if (!user) {
+    throw new Error('User not found in context. Make sure authMiddleware is used.')
+  }
+  return user as AuthUser
 }
