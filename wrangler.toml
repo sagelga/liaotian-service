@@ -27,3 +27,10 @@ bucket_name = "liaotian"
 [[kv_namespaces]]
 binding = "SESSIONS"
 id = "ad8a1c45858d48ada69b227be0b599ae"
+
+# Cron trigger for cleanup job - runs daily at 2 AM UTC
+# Cleanup logic:
+#   - DELETE FROM assessment_sessions WHERE completed = 0 AND created_at < NOW() - 24 hours
+#   - (Completed sessions are kept for 90 days for audit/history)
+[triggers]
+crons = ["0 2 * * *"]
