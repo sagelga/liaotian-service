@@ -2,11 +2,15 @@ import { Hono } from 'hono'
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
 import { Context } from 'hono'
 import { config } from '../config'
-import { db, getUserByGoogleId, createUser, updateUserFromGoogle } from '../services/d1'
+import { db, getUserByGoogleId, createUser, updateUserFromGoogle, getUserById } from '../services/d1'
 import type { D1Database } from '@cloudflare/workers-types'
 
 const SESSION_COOKIE_NAME = 'session_token'
 const SESSION_EXPIRY_SECONDS = 60 * 60 * 24 * 30
+
+const DEV_USER_ID = 'dev-user-001'
+const DEV_USER_EMAIL = 'dev@localhost'
+const DEV_USER_NAME = 'Dev User'
 
 export interface AuthUser {
   id: string
@@ -233,6 +237,37 @@ auth.get('/session', async (c) => {
     return c.json({ authenticated: false })
   }
   return c.json({ authenticated: true, userId: session.userId })
+})
+
+auth.get('/dev-login', async (c) => {
+  const host = c.req.header('host') || ''
+  const isLocalhost = host.includes('localhost') || host.includes('127.0.0.1') || host.includes('::1')
+  
+  if (!isLocalhost) {
+    return c.json({ error: 'Dev login only available on localhost' }, 403)
+  }
+
+  const d1 = db(c)
+  let user = await getUserById(d1, DEV_USER_ID)
+
+  if (!user) {
+    await createUser(d1, {
+      id: DEV_USER_ID,
+      googleId: 'dev-localhost',
+      email: DEV_USER_EMAIL,
+      displayName: DEV_USER_NAME,
+      avatarUrl: null
+    })
+    user = await getUserById(d1, DEV_USER_ID)
+  }
+
+  if (!user) {
+    return c.json({ error: 'Failed to create dev user' }, 500)
+  }
+
+  await createSession(c, user.id)
+
+  return c.redirect('/dashboard')
 })
 
 export { getSession }
