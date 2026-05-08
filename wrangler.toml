@@ -1,0 +1,29 @@
+# Cloudflare Resources Setup:
+# 1. D1: run `wrangler d1 create liaotian` to get database_id
+# 2. R2: run `wrangler r2 bucket create liaotian` to create bucket
+# 3. KV: run `wrangler kv:namespace create laotiansession` to get id
+# Replace placeholder IDs below after creating resources
+
+name = "chinese-listening-lab"
+main = "src/index.ts"
+compatibility_date = "2024-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+# D1 Database - replace YOUR_D1_ID with actual ID after creating via wrangler d1 create
+[[d1_databases]]
+binding = "DB"
+database_name = "liaotian"
+database_id = "5c7570ea-a6e7-41a9-b946-2346b9384ff7"
+
+# R2 Bucket for audio files - replace with actual bucket name
+[[r2_buckets]]
+binding = "AUDIO_BUCKET"
+bucket_name = "liaotian"
+
+# KV Namespace for sessions - replace YOUR_KV_ID with actual ID after creating via wrangler kv:namespace create
+[[kv_namespaces]]
+binding = "SESSIONS"
+id = "ad8a1c45858d48ada69b227be0b599ae"
