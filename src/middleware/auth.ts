@@ -1,6 +1,8 @@
 import { Context, Next } from 'hono'
+import { getSession } from '../routes/auth'
+import { db, getUserById } from '../services/d1'
 
-export interface MockUser {
+export interface AuthUser {
   id: string
   email: string
   display_name: string
@@ -11,22 +13,26 @@ export interface MockUser {
   created_at: number
 }
 
-const mockUser: MockUser = {
-  id: 'mock-user-001',
-  email: 'demo@chineselearning.app',
-  display_name: 'Demo Learner',
-  avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=demo',
-  world_level: 'A',
-  xp_total: 0,
-  assessment_taken_at: null,
-  created_at: Math.floor(Date.now() / 1000)
-}
-
-export function getCurrentUser(c: Context): MockUser {
-  return c.get('user') ?? mockUser
-}
-
 export async function authMiddleware(c: Context, next: Next) {
-  c.set('user', mockUser)
+  const session = await getSession(c)
+
+  if (!session) {
+    return c.json({
+      error: 'Unauthorized',
+      message: 'You must be logged in to access this resource'
+    }, 401)
+  }
+
+  const d1 = db(c)
+  const user = await getUserById(d1, session.userId)
+
+  if (!user) {
+    return c.json({
+      error: 'User not found',
+      message: 'The user associated with this session no longer exists'
+    }, 401)
+  }
+
+  c.set('user', user)
   await next()
 }

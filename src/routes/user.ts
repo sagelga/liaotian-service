@@ -63,4 +63,52 @@ user.get('/path', async (c) => {
   })
 })
 
+user.get('/leaderboard', async (c) => {
+  const currentUser = getCurrentUser(c)
+  const d1 = db(c)
+
+  const top50 = await d1.prepare(`
+    WITH ranked AS (
+      SELECT 
+        display_name,
+        avatar_url,
+        world_level,
+        xp_total,
+        ROW_NUMBER() OVER (ORDER BY xp_total DESC) as rank
+      FROM users
+      WHERE xp_total > 0
+    )
+    SELECT rank, display_name, avatar_url, world_level, xp_total
+    FROM ranked
+    LIMIT 50
+  `).all()
+
+  const entries = (top50.results as any[]).map(row => ({
+    rank: row.rank,
+    displayName: row.display_name,
+    avatarUrl: row.avatar_url,
+    worldLevel: row.world_level,
+    xpTotal: row.xp_total
+  }))
+
+  const userRankResult = await d1.prepare(`
+    SELECT COUNT(*) + 1 as rank
+    FROM users
+    WHERE xp_total > ?
+  `).bind(currentUser.xp_total).all()
+
+  const userRank = (userRankResult.results as any[])[0].rank
+
+  let userRankInfo: { rank: number; xpTotal: number } | undefined
+
+  if (userRank > 50 && currentUser.xp_total > 0) {
+    userRankInfo = {
+      rank: userRank,
+      xpTotal: currentUser.xp_total
+    }
+  }
+
+  return c.json({ entries, userRank: userRankInfo })
+})
+
 export default user

@@ -315,3 +315,71 @@ export async function updateUserXp(
 export async function getUserById(db: D1Database, userId: string): Promise<User | null> {
   return getUser(db, userId)
 }
+
+export async function getUserByGoogleId(db: D1Database, googleId: string): Promise<User | null> {
+  const result: D1Result<User> = await db
+    .prepare('SELECT * FROM users WHERE google_id = ?')
+    .bind(googleId)
+    .first<User>()
+  return result ? result : null
+}
+
+export async function createUser(
+  db: D1Database,
+  user: {
+    id: string
+    googleId: string
+    email: string
+    displayName: string
+    avatarUrl: string | null
+  }
+): Promise<void> {
+  await db
+    .prepare(`
+      INSERT INTO users (id, google_id, email, display_name, avatar_url, world_level, xp_total, assessment_taken_at, created_at)
+      VALUES (?, ?, ?, ?, ?, 'A', 0, NULL, ?)
+    `)
+    .bind(
+      user.id,
+      user.googleId,
+      user.email,
+      user.displayName,
+      user.avatarUrl,
+      Math.floor(Date.now() / 1000)
+    )
+    .run()
+}
+
+export async function updateUserFromGoogle(
+  db: D1Database,
+  userId: string,
+  updates: {
+    email: string
+    displayName: string
+    avatarUrl: string | null
+  }
+): Promise<void> {
+  await db
+    .prepare(`
+      UPDATE users
+      SET email = ?, display_name = ?, avatar_url = ?
+      WHERE id = ?
+    `)
+    .bind(updates.email, updates.displayName, updates.avatarUrl, userId)
+    .run()
+}
+
+export async function updateUserAssessmentTaken(
+  db: D1Database,
+  userId: string,
+  worldLevel: 'A' | 'B' | 'C'
+): Promise<void> {
+  await db
+    .prepare(`
+      UPDATE users
+      SET assessment_taken_at = ?, world_level = ?
+      WHERE id = ?
+    `)
+    .bind(Math.floor(Date.now() / 1000), worldLevel, userId)
+    .run()
+}

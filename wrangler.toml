@@ -34,3 +34,10 @@ id = "ad8a1c45858d48ada69b227be0b599ae"
 #   - (Completed sessions are kept for 90 days for audit/history)
 [triggers]
 crons = ["0 2 * * *"]
+
+# Environment variables (set via wrangler secret put or .dev.vars)
+# GOOGLE_CLIENT_ID - OAuth client ID from Google Cloud Console
+# GOOGLE_CLIENT_SECRET - OAuth client secret from Google Cloud Console
+# GOOGLE_REDIRECT_URI - OAuth redirect URI (e.g., https://your-domain.com/auth/google/callback)
+[vars]
+GOOGLE_REDIRECT_URI="http://localhost:8787/auth/google/callback"

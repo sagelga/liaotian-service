@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { getCurrentUser } from '../middleware/auth'
-import { db, getLesson, getUser, updateUserXp, updateLessonScript, updateLessonAudio, upsertUserProgress, Lesson as DBLesson } from '../services/d1'
+import { db, getLesson, getUser, updateUserXp, updateLessonScript, updateLessonAudio, upsertUserProgress, getUserProgress, Lesson as DBLesson } from '../services/d1'
 import { generateConversationScript, gradeSummary } from '../services/claude'
 import { generateAudioClip, stitchAudioClips } from '../services/elevenlabs'
 import { uploadAudio, getAudioBucket } from '../services/r2'
@@ -165,6 +165,9 @@ lessons.post('/:id/submit', async (c) => {
     return c.json({ error: 'NOT_FOUND', message: 'Lesson not found' }, 404)
   }
 
+  const existingProgress = await getUserProgress(database, (c as any).user.id, lessonId)
+  const isReplay = existingProgress?.is_completed === 1
+
   const questions: MCQuestion[] = lesson.questions ? JSON.parse(lesson.questions) : []
   let mcScore = 0
   for (let i = 0; i < Math.min(answers.length, questions.length); i++) {
@@ -192,12 +195,12 @@ lessons.post('/:id/submit', async (c) => {
   }
 
   const totalXp = mcScore + summaryScore
-  const xpEarned = totalXp
+  const xpEarned = isReplay ? 0 : totalXp
 
   const user = await getUser(database, (c as any).user.id)
   let worldUnlocked: 'B' | 'C' | undefined
 
-  if (user) {
+  if (user && !isReplay) {
     const newXpTotal = user.xp_total + xpEarned
     let newWorldLevel: 'A' | 'B' | 'C' | undefined
 
@@ -232,6 +235,7 @@ lessons.post('/:id/submit', async (c) => {
     xpEarned,
     aiFeedback,
     isCompleted: true,
+    isReplay,
     ...(worldUnlocked ? { worldUnlocked } : {})
   })
 })
