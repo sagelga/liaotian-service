@@ -291,3 +291,27 @@ export async function updateLessonAudio(
     .bind(audioUrl, lessonId)
     .run()
 }
+
+export async function updateUserXp(
+  db: D1Database,
+  userId: string,
+  newXpTotal: number,
+  newWorldLevel?: 'A' | 'B' | 'C'
+): Promise<void> {
+  let query = 'UPDATE users SET xp_total = ?'
+  const bindings: (string | number)[] = [newXpTotal]
+
+  if (newWorldLevel) {
+    query += ', world_level = ?'
+    bindings.push(newWorldLevel)
+  }
+
+  query += ' WHERE id = ?'
+  bindings.push(userId)
+
+  await db.prepare(query).bind(...bindings).run()
+}
+
+export async function getUserById(db: D1Database, userId: string): Promise<User | null> {
+  return getUser(db, userId)
+}

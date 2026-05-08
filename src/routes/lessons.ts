@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { getCurrentUser } from '../middleware/auth'
-import { db, getLesson, updateLessonScript, updateLessonAudio, Lesson as DBLesson } from '../services/d1'
-import { generateConversationScript } from '../services/claude'
+import { db, getLesson, getUser, updateUserXp, updateLessonScript, updateLessonAudio, upsertUserProgress, Lesson as DBLesson } from '../services/d1'
+import { generateConversationScript, gradeSummary } from '../services/claude'
 import { generateAudioClip, stitchAudioClips } from '../services/elevenlabs'
 import { uploadAudio, getAudioBucket } from '../services/r2'
 import type { MCQuestion, ConversationScript } from '../../../shared/types'
@@ -156,14 +156,83 @@ async function buildLessonResponse(lesson: DBLesson, database: any, c: any): Pro
 lessons.post('/:id/submit', async (c) => {
   getCurrentUser(c)
   const lessonId = c.req.param('id')
+  const database = db(c)
   const body = await c.req.json()
+  const { answers, summaryText } = body
+
+  const lesson = await getLesson(database, lessonId)
+  if (!lesson) {
+    return c.json({ error: 'NOT_FOUND', message: 'Lesson not found' }, 404)
+  }
+
+  const questions: MCQuestion[] = lesson.questions ? JSON.parse(lesson.questions) : []
+  let mcScore = 0
+  for (let i = 0; i < Math.min(answers.length, questions.length); i++) {
+    const correctAnswer = (questions[i] as any).correctAnswer
+    if (correctAnswer !== undefined && answers[i] === correctAnswer) {
+      mcScore += 15
+    }
+  }
+  mcScore = Math.min(mcScore, 60)
+
+  const truncatedSummary = summaryText ? summaryText.slice(0, 500) : ''
+
+  let summaryScore = 0
+  let aiFeedback = ''
+  if (truncatedSummary && lesson.conversation_script && lesson.reference_summary) {
+    try {
+      const conversationScript: ConversationScript = JSON.parse(lesson.conversation_script)
+      const gradeResult = await gradeSummary(conversationScript, lesson.reference_summary, truncatedSummary)
+      summaryScore = gradeResult.score
+      aiFeedback = gradeResult.feedback
+    } catch (error) {
+      console.error('Failed to grade summary:', error)
+      aiFeedback = 'Failed to generate feedback.'
+    }
+  }
+
+  const totalXp = mcScore + summaryScore
+  const xpEarned = totalXp
+
+  const user = await getUser(database, (c as any).user.id)
+  let worldUnlocked: 'B' | 'C' | undefined
+
+  if (user) {
+    const newXpTotal = user.xp_total + xpEarned
+    let newWorldLevel: 'A' | 'B' | 'C' | undefined
+
+    if (newXpTotal >= 1500 && user.world_level === 'B') {
+      newWorldLevel = 'C'
+      worldUnlocked = 'C'
+    } else if (newXpTotal >= 500 && user.world_level === 'A') {
+      newWorldLevel = 'B'
+      worldUnlocked = 'B'
+    }
+
+    await updateUserXp(database, user.id, newXpTotal, newWorldLevel)
+  }
+
+  const now = Math.floor(Date.now() / 1000)
+  await upsertUserProgress(database, {
+    user_id: (c as any).user.id,
+    lesson_id: lessonId,
+    is_completed: 1,
+    mc_score: mcScore,
+    summary_score: summaryScore,
+    xp_earned: xpEarned,
+    summary_text: truncatedSummary,
+    ai_feedback: aiFeedback,
+    completed_at: now
+  })
 
   return c.json({
-    lesson_id: lessonId,
-    mc_score: 0,
-    summary_score: 0,
-    xp_earned: 0,
-    ai_feedback: 'Stub submission'
+    mcScore,
+    summaryScore,
+    totalXp,
+    xpEarned,
+    aiFeedback,
+    isCompleted: true,
+    ...(worldUnlocked ? { worldUnlocked } : {})
   })
 })
 
