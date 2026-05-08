@@ -49,6 +49,16 @@ export interface UserProgress {
   completed_at: number | null
 }
 
+export interface AssessmentSession {
+  id: string
+  user_id: string
+  current_difficulty: number
+  question_indices: string
+  answers: string
+  completed: number
+  created_at: number
+}
+
 export function db(c: Context): D1Database {
   return c.env.DB as D1Database
 }
@@ -150,5 +160,134 @@ export async function upsertUserProgress(
       progress.ai_feedback,
       progress.completed_at
     )
+    .run()
+}
+
+export async function getActiveAssessmentSession(
+  db: D1Database,
+  userId: string
+): Promise<{ id: string; current_difficulty: number; answers: string; question_indices: string; created_at: number } | null> {
+  const now = Math.floor(Date.now() / 1000)
+  const twentyFourHoursAgo = now - 86400
+
+  const result: D1Result<AssessmentSession> = await db
+    .prepare('SELECT * FROM assessment_sessions WHERE user_id = ? AND completed = 0 ORDER BY created_at DESC LIMIT 1')
+    .bind(userId)
+    .first<AssessmentSession>()
+
+  if (!result) {
+    return null
+  }
+
+  if (result.created_at < twentyFourHoursAgo) {
+    return null
+  }
+
+  return {
+    id: result.id,
+    current_difficulty: result.current_difficulty,
+    answers: result.answers,
+    question_indices: result.question_indices,
+    created_at: result.created_at
+  }
+}
+
+export async function updateAssessmentSessionCheckpoint(
+  db: D1Database,
+  sessionId: string,
+  currentDifficulty: number,
+  answers: string,
+  questionIndices: string
+): Promise<void> {
+  await db
+    .prepare(`
+      UPDATE assessment_sessions
+      SET current_difficulty = ?, answers = ?, question_indices = ?
+      WHERE id = ?
+    `)
+    .bind(currentDifficulty, answers, questionIndices, sessionId)
+    .run()
+}
+
+export async function completeAssessmentSession(
+  db: D1Database,
+  sessionId: string,
+  answers: string,
+  questionIndices: string
+): Promise<void> {
+  await db
+    .prepare(`
+      UPDATE assessment_sessions
+      SET completed = 1, answers = ?, question_indices = ?
+      WHERE id = ?
+    `)
+    .bind(answers, questionIndices, sessionId)
+    .run()
+}
+
+export async function getVocabularyQuestionAtDifficulty(
+  db: D1Database,
+  difficulty: number,
+  excludeIds: string[]
+): Promise<{ id: string; chinese_word: string; english_meaning: string; wrong_answer_1: string; wrong_answer_2: string; wrong_answer_3: string } | null> {
+  if (excludeIds.length === 0) {
+    const result: D1Result<VocabularyQuestion> = await db
+      .prepare('SELECT * FROM vocabulary_questions WHERE difficulty = ? ORDER BY RANDOM() LIMIT 1')
+      .bind(difficulty)
+      .first<VocabularyQuestion>()
+    return result ? {
+      id: result.id,
+      chinese_word: result.chinese_word,
+      english_meaning: result.english_meaning,
+      wrong_answer_1: result.wrong_answer_1,
+      wrong_answer_2: result.wrong_answer_2,
+      wrong_answer_3: result.wrong_answer_3
+    } : null
+  }
+
+  const placeholders = excludeIds.map(() => '?').join(', ')
+  const result: D1Result<VocabularyQuestion> = await db
+    .prepare(`SELECT * FROM vocabulary_questions WHERE difficulty = ? AND id NOT IN (${placeholders}) ORDER BY RANDOM() LIMIT 1`)
+    .bind(difficulty, ...excludeIds)
+    .first<VocabularyQuestion>()
+
+  return result ? {
+    id: result.id,
+    chinese_word: result.chinese_word,
+    english_meaning: result.english_meaning,
+    wrong_answer_1: result.wrong_answer_1,
+    wrong_answer_2: result.wrong_answer_2,
+    wrong_answer_3: result.wrong_answer_3
+  } : null
+}
+
+export function shuffleArray<T>(array: T[]): T[] {
+  const shuffled = [...array]
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+  }
+  return shuffled
+}
+
+export async function updateLessonScript(
+  db: D1Database,
+  lessonId: string,
+  script: string
+): Promise<void> {
+  await db
+    .prepare('UPDATE lessons SET conversation_script = ? WHERE id = ?')
+    .bind(script, lessonId)
+    .run()
+}
+
+export async function updateLessonAudio(
+  db: D1Database,
+  lessonId: string,
+  audioUrl: string
+): Promise<void> {
+  await db
+    .prepare('UPDATE lessons SET audio_url = ? WHERE id = ?')
+    .bind(audioUrl, lessonId)
     .run()
 }
