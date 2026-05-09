@@ -12,6 +12,9 @@ const user = new Hono()
 
 user.get('/me', (c) => {
   const currentUser = getCurrentUser(c)
+  const now = Math.floor(Date.now() / 1000)
+  const vipExpiresAt = (currentUser as any).vip_expires_at ?? null
+  const isVipActive = (currentUser as any).is_vip === 1 && (vipExpiresAt === null || vipExpiresAt > now)
   return c.json({
     id: currentUser.id,
     email: currentUser.email,
@@ -20,7 +23,10 @@ user.get('/me', (c) => {
     world_level: currentUser.world_level,
     xp_total: currentUser.xp_total,
     assessment_taken_at: currentUser.assessment_taken_at,
-    created_at: currentUser.created_at
+    created_at: currentUser.created_at,
+    is_vip: isVipActive ? 1 : 0,
+    vip_expires_at: vipExpiresAt,
+    vip_tier: (currentUser as any).vip_tier ?? null
   })
 })
 
