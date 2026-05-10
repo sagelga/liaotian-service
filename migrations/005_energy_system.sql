@@ -13,8 +13,7 @@ ALTER TABLE users ADD COLUMN energy_balance INTEGER NOT NULL DEFAULT 100;
 ALTER TABLE users ADD COLUMN points_balance INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN last_login_reward_at INTEGER;    -- Unix timestamp, nullable
 ALTER TABLE users ADD COLUMN daily_tasks_completed INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE users ADD COLUMN daily_tasks_reset_date TEXT;     -- YYYY-MM-DD UTC of last task counter reset
-ALTER TABLE users ADD COLUMN is_vip INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN daily_tasks_reset_date TEXT;     -- YYYY-MM-DD UTC
 
 -- Audit log for all energy and points movements
 CREATE TABLE IF NOT EXISTS currency_transactions (
