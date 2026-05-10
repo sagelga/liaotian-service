@@ -169,11 +169,20 @@ lessons.post('/:id/submit', async (c) => {
   const isReplay = existingProgress?.is_completed === 1
 
   const questions: MCQuestion[] = lesson.questions ? JSON.parse(lesson.questions) : []
+
+  const XP_BY_TYPE: Record<string, number> = {
+    checkpoint: 5,
+    factual: 10,
+    inference: 15,
+    synthesis: 0,
+  }
+
   let mcScore = 0
   for (let i = 0; i < Math.min(answers.length, questions.length); i++) {
-    const correctAnswer = (questions[i] as any).correctAnswer
+    const q = questions[i]
+    const correctAnswer = (q as any).correctAnswer
     if (correctAnswer !== undefined && answers[i] === correctAnswer) {
-      mcScore += 15
+      mcScore += XP_BY_TYPE[q.type ?? 'factual'] ?? 10
     }
   }
   mcScore = Math.min(mcScore, 60)
