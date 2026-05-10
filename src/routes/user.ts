@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { getCurrentUser } from '../middleware/auth'
 import { db, getLessons, getUserProgress } from '../services/d1'
+import { resetDailyTasksIfNeeded } from '../services/currency'
 
 const XP_THRESHOLDS = {
   A: 500,
@@ -10,8 +11,13 @@ const XP_THRESHOLDS = {
 
 const user = new Hono()
 
-user.get('/me', (c) => {
+user.get('/me', async (c) => {
   const currentUser = getCurrentUser(c)
+  const d1 = db(c)
+  const today = new Date().toISOString().split('T')[0]
+
+  await resetDailyTasksIfNeeded(d1, currentUser.id, today)
+
   const now = Math.floor(Date.now() / 1000)
   const vipExpiresAt = (currentUser as any).vip_expires_at ?? null
   const isVipActive = (currentUser as any).is_vip === 1 && (vipExpiresAt === null || vipExpiresAt > now)
@@ -26,7 +32,9 @@ user.get('/me', (c) => {
     created_at: currentUser.created_at,
     is_vip: isVipActive ? 1 : 0,
     vip_expires_at: vipExpiresAt,
-    vip_tier: (currentUser as any).vip_tier ?? null
+    vip_tier: (currentUser as any).vip_tier ?? null,
+    energy_balance: (currentUser as any).energy_balance ?? 100,
+    points_balance: (currentUser as any).points_balance ?? 0,
   })
 })
 

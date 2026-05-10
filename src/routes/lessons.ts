@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { getCurrentUser } from '../middleware/auth'
 import { db, getLesson, getUser, updateUserXp, updateLessonScript, updateLessonAudioUrls, upsertUserProgress, getUserProgress, Lesson as DBLesson } from '../services/d1'
 import { generateConversationScript, gradeSummary } from '../services/claude'
+import { applyEnergyDelta } from '../services/currency'
 import { generateAudioClip } from '../services/elevenlabs'
 import { uploadAudioLine, getAudioBucket } from '../services/r2'
 import type { MCQuestion, ConversationScript } from '../../../shared/types'
@@ -151,6 +152,35 @@ async function buildLessonResponse(lesson: DBLesson, database: any, c: any): Pro
   }
 }
 
+lessons.post('/:id/mc-answer', async (c) => {
+  getCurrentUser(c)
+  const lessonId = c.req.param('id')
+  const database = db(c)
+  const body = await c.req.json()
+  const { questionIndex, selectedAnswer } = body
+
+  const lesson = await getLesson(database, lessonId)
+  if (!lesson) {
+    return c.json({ error: 'NOT_FOUND', message: 'Lesson not found' }, 404)
+  }
+
+  const questions: MCQuestion[] = lesson.questions ? JSON.parse(lesson.questions) : []
+  const question = questions[questionIndex]
+
+  if (!question) {
+    return c.json({ error: 'INVALID_QUESTION', message: 'Question not found' }, 404)
+  }
+
+  const isCorrect = selectedAnswer === question.correctIndex
+
+  if (!isCorrect) {
+    const newBalance = await applyEnergyDelta(database, (c as any).user.id, -1, 'wrong_answer')
+    return c.json({ isCorrect: false, energyDeducted: 1, newEnergyBalance: newBalance })
+  }
+
+  return c.json({ isCorrect: true, energyDeducted: 0, newEnergyBalance: null })
+})
+
 lessons.post('/:id/submit', async (c) => {
   getCurrentUser(c)
   const lessonId = c.req.param('id')
@@ -165,6 +195,16 @@ lessons.post('/:id/submit', async (c) => {
 
   const existingProgress = await getUserProgress(database, (c as any).user.id, lessonId)
   const isReplay = existingProgress?.is_completed === 1
+  const energyCost = isReplay ? 3 : 10
+
+  const user = await getUser(database, (c as any).user.id)
+  const currentEnergy = (user as any).energy_balance ?? 100
+
+  if (currentEnergy < energyCost) {
+    return c.json({ error: 'INSUFFICIENT_ENERGY', message: `Need ${energyCost} energy to start this lesson`, energyCost }, 402)
+  }
+
+  await applyEnergyDelta(database, (c as any).user.id, -energyCost, isReplay ? 'lesson_review' : 'lesson_new')
 
   const questions: MCQuestion[] = lesson.questions ? JSON.parse(lesson.questions) : []
 
@@ -178,7 +218,7 @@ lessons.post('/:id/submit', async (c) => {
   let mcScore = 0
   for (let i = 0; i < Math.min(answers.length, questions.length); i++) {
     const q = questions[i]
-    const correctAnswer = (q as any).correctAnswer
+    const correctAnswer = q.correctIndex
     if (correctAnswer !== undefined && answers[i] === correctAnswer) {
       mcScore += XP_BY_TYPE[q.type ?? 'factual'] ?? 10
     }
@@ -204,7 +244,6 @@ lessons.post('/:id/submit', async (c) => {
   const totalXp = mcScore + summaryScore
   const xpEarned = isReplay ? 0 : totalXp
 
-  const user = await getUser(database, (c as any).user.id)
   let worldUnlocked: 'B' | 'C' | undefined
 
   if (user && !isReplay) {
@@ -235,6 +274,7 @@ lessons.post('/:id/submit', async (c) => {
     completed_at: now
   })
 
+  const newEnergyBalance = (user as any).energy_balance - energyCost
   return c.json({
     mcScore,
     summaryScore,
@@ -243,6 +283,8 @@ lessons.post('/:id/submit', async (c) => {
     aiFeedback,
     isCompleted: true,
     isReplay,
+    energyCost,
+    newEnergyBalance,
     ...(worldUnlocked ? { worldUnlocked } : {})
   })
 })

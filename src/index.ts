@@ -6,6 +6,8 @@ import auth from './routes/auth'
 import user from './routes/user'
 import assessment from './routes/assessment'
 import lessons from './routes/lessons'
+import energy from './routes/currency'
+import tasks from './routes/tasks'
 
 const app = new Hono()
 app.use('/*', cors())
@@ -17,5 +19,7 @@ app.use('/api/*', authMiddleware)
 app.route('/api/user', user)
 app.route('/api/assessment', assessment)
 app.route('/api/lessons', lessons)
+app.route('/api/energy', energy)
+app.route('/api/tasks', tasks)
 
 export default app

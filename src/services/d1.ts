@@ -383,3 +383,122 @@ export async function updateUserAssessmentTaken(
     .bind(Math.floor(Date.now() / 1000), worldLevel, userId)
     .run()
 }
+
+// Currency helpers
+export async function updateUserEnergyBalance(
+  db: D1Database,
+  userId: string,
+  newBalance: number
+): Promise<void> {
+  await db
+    .prepare('UPDATE users SET energy_balance = ? WHERE id = ?')
+    .bind(newBalance, userId)
+    .run()
+}
+
+export async function updateUserPointsBalance(
+  db: D1Database,
+  userId: string,
+  newBalance: number
+): Promise<void> {
+  await db
+    .prepare('UPDATE users SET points_balance = ? WHERE id = ?')
+    .bind(newBalance, userId)
+    .run()
+}
+
+export async function updateUserEnergyAndPoints(
+  db: D1Database,
+  userId: string,
+  newEnergy: number,
+  newPoints: number
+): Promise<void> {
+  await db
+    .prepare('UPDATE users SET energy_balance = ?, points_balance = ? WHERE id = ?')
+    .bind(newEnergy, newPoints, userId)
+    .run()
+}
+
+export async function updateUserLoginReward(
+  db: D1Database,
+  userId: string,
+  newEnergy: number,
+  rewardTimestamp: number
+): Promise<void> {
+  await db
+    .prepare('UPDATE users SET energy_balance = ?, last_login_reward_at = ? WHERE id = ?')
+    .bind(newEnergy, rewardTimestamp, userId)
+    .run()
+}
+
+export async function updateUserDailyTasksReset(
+  db: D1Database,
+  userId: string,
+  newCount: number,
+  resetDate: string
+): Promise<void> {
+  await db
+    .prepare('UPDATE users SET daily_tasks_completed = ?, daily_tasks_reset_date = ? WHERE id = ?')
+    .bind(newCount, resetDate, userId)
+    .run()
+}
+
+export async function insertCurrencyTransaction(
+  db: D1Database,
+  userId: string,
+  currency: 'energy' | 'points',
+  amount: number,
+  reason: string
+): Promise<void> {
+  const id = crypto.randomUUID()
+  const now = Math.floor(Date.now() / 1000)
+  await db
+    .prepare(`
+      INSERT INTO currency_transactions (id, user_id, currency, amount, reason, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `)
+    .bind(id, userId, currency, amount, reason, now)
+    .run()
+}
+
+export interface DailyTaskRecord {
+  id: string
+  user_id: string
+  task_type: string
+  task_date: string
+  points_awarded: number
+  completed_at: number
+}
+
+export async function getDailyTasksForUser(
+  db: D1Database,
+  userId: string,
+  date: string
+): Promise<DailyTaskRecord[]> {
+  const result = await db
+    .prepare('SELECT * FROM user_daily_tasks WHERE user_id = ? AND task_date = ?')
+    .bind(userId, date)
+    .all<DailyTaskRecord>()
+  return result.results
+}
+
+export async function upsertDailyTask(
+  db: D1Database,
+  userId: string,
+  taskType: string,
+  date: string,
+  pointsAwarded: number
+): Promise<void> {
+  const id = crypto.randomUUID()
+  const now = Math.floor(Date.now() / 1000)
+  await db
+    .prepare(`
+      INSERT INTO user_daily_tasks (id, user_id, task_type, task_date, points_awarded, completed_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, task_type, task_date) DO UPDATE SET
+        points_awarded = excluded.points_awarded,
+        completed_at = excluded.completed_at
+    `)
+    .bind(id, userId, taskType, date, pointsAwarded, now)
+    .run()
+}
