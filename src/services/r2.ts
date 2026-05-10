@@ -5,12 +5,13 @@ export function getAudioBucket(c: Context): R2Bucket {
   return c.env.AUDIO_BUCKET as R2Bucket
 }
 
-export async function uploadAudio(
+export async function uploadAudioLine(
   bucket: R2Bucket,
   lessonId: string,
+  lineIndex: number,
   audioData: ArrayBuffer
 ): Promise<string> {
-  const key = `audio/${lessonId}.mp3`
+  const key = `audio/${lessonId}/${lineIndex}.mp3`
 
   await bucket.put(key, audioData, {
     httpMetadata: {
@@ -21,25 +22,10 @@ export async function uploadAudio(
   return `https://audio.xxxx.r2.dev/${key}`
 }
 
-export async function getAudioUrl(
-  bucket: R2Bucket,
-  lessonId: string
-): Promise<string | null> {
-  const key = `audio/${lessonId}.mp3`
-  const object = await bucket.get(key)
-
-  if (!object) {
-    return null
-  }
-
-  return `https://audio.xxxx.r2.dev/${key}`
-}
-
-export async function audioExists(
+export async function audioLineExists(
   bucket: R2Bucket,
   lessonId: string
 ): Promise<boolean> {
-  const key = `audio/${lessonId}.mp3`
-  const object = await bucket.head(key)
+  const object = await bucket.head(`audio/${lessonId}/0.mp3`)
   return object !== null
 }

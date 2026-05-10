@@ -20,7 +20,7 @@ export interface Lesson {
   topic_name: string
   scenario_prompt: string
   conversation_script: string | null
-  audio_url: string | null
+  audio_urls: string | null
   questions: string
   reference_summary: string | null
   created_at: number
@@ -281,14 +281,14 @@ export async function updateLessonScript(
     .run()
 }
 
-export async function updateLessonAudio(
+export async function updateLessonAudioUrls(
   db: D1Database,
   lessonId: string,
-  audioUrl: string
+  audioUrlsJson: string
 ): Promise<void> {
   await db
-    .prepare('UPDATE lessons SET audio_url = ? WHERE id = ?')
-    .bind(audioUrl, lessonId)
+    .prepare('UPDATE lessons SET audio_urls = ? WHERE id = ?')
+    .bind(audioUrlsJson, lessonId)
     .run()
 }
 

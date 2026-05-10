@@ -1,9 +1,9 @@
 import { Hono } from 'hono'
 import { getCurrentUser } from '../middleware/auth'
-import { db, getLesson, getUser, updateUserXp, updateLessonScript, updateLessonAudio, upsertUserProgress, getUserProgress, Lesson as DBLesson } from '../services/d1'
+import { db, getLesson, getUser, updateUserXp, updateLessonScript, updateLessonAudioUrls, upsertUserProgress, getUserProgress, Lesson as DBLesson } from '../services/d1'
 import { generateConversationScript, gradeSummary } from '../services/claude'
-import { generateAudioClip, stitchAudioClips } from '../services/elevenlabs'
-import { uploadAudio, getAudioBucket } from '../services/r2'
+import { generateAudioClip } from '../services/elevenlabs'
+import { uploadAudioLine, getAudioBucket } from '../services/r2'
 import type { MCQuestion, ConversationScript } from '../../../shared/types'
 
 interface GenerationProgress {
@@ -18,7 +18,7 @@ interface LessonResponse {
   topicName: string
   worldLevel: 'A' | 'B' | 'C'
   orderIndex: number
-  audioUrl: string | null
+  audioUrls: string[] | null
   conversationScript: ConversationScript | null
   questions: MCQuestion[]
   referenceSummary: string | null
@@ -47,6 +47,9 @@ async function buildLessonResponse(lesson: DBLesson, database: any, c: any): Pro
   const parsedScript: ConversationScript | null = lesson.conversation_script
     ? JSON.parse(lesson.conversation_script)
     : null
+  const parsedAudioUrls: string[] | null = lesson.audio_urls
+    ? JSON.parse(lesson.audio_urls)
+    : null
 
   const generationProgress: GenerationProgress = { status: 'ready' }
 
@@ -63,7 +66,7 @@ async function buildLessonResponse(lesson: DBLesson, database: any, c: any): Pro
         topicName: lesson.topic_name,
         worldLevel: lesson.world_level,
         orderIndex: lesson.order_index,
-        audioUrl: null,
+        audioUrls: null,
         conversationScript: script,
         questions: parsedQuestions,
         referenceSummary: lesson.reference_summary,
@@ -76,7 +79,7 @@ async function buildLessonResponse(lesson: DBLesson, database: any, c: any): Pro
         topicName: lesson.topic_name,
         worldLevel: lesson.world_level,
         orderIndex: lesson.order_index,
-        audioUrl: null,
+        audioUrls: null,
         conversationScript: null,
         questions: parsedQuestions,
         referenceSummary: lesson.reference_summary,
@@ -85,15 +88,16 @@ async function buildLessonResponse(lesson: DBLesson, database: any, c: any): Pro
     }
   }
 
-  if (!lesson.audio_url) {
+  if (!lesson.audio_urls) {
     generationProgress.status = 'generating_audio'
     generationProgress.current = 0
     generationProgress.total = parsedScript!.lines.length
     generationProgress.message = `Generating audio... 0/${parsedScript!.lines.length}`
 
     try {
-      const clips = []
       const lines = parsedScript!.lines
+      const audioUrls: string[] = []
+      const bucket = getAudioBucket(c)
 
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i]
@@ -101,24 +105,18 @@ async function buildLessonResponse(lesson: DBLesson, database: any, c: any): Pro
         generationProgress.message = `Generating audio... ${i + 1}/${lines.length}`
 
         const clip = await generateAudioClip(line.text, line.speaker)
-        clips.push(clip)
+        const url = await uploadAudioLine(bucket, lesson.id, i, clip.audioData)
+        audioUrls.push(url)
       }
 
-      generationProgress.message = 'Stitching audio...'
-      const stitchedAudio = stitchAudioClips(clips)
-
-      generationProgress.message = 'Uploading to storage...'
-      const bucket = getAudioBucket(c)
-      const audioUrl = await uploadAudio(bucket, lesson.id, stitchedAudio)
-
-      await updateLessonAudio(database, lesson.id, audioUrl)
+      await updateLessonAudioUrls(database, lesson.id, JSON.stringify(audioUrls))
 
       return {
         id: lesson.id,
         topicName: lesson.topic_name,
         worldLevel: lesson.world_level,
         orderIndex: lesson.order_index,
-        audioUrl,
+        audioUrls,
         conversationScript: parsedScript,
         questions: parsedQuestions,
         referenceSummary: lesson.reference_summary,
@@ -131,7 +129,7 @@ async function buildLessonResponse(lesson: DBLesson, database: any, c: any): Pro
         topicName: lesson.topic_name,
         worldLevel: lesson.world_level,
         orderIndex: lesson.order_index,
-        audioUrl: null,
+        audioUrls: null,
         conversationScript: parsedScript,
         questions: parsedQuestions,
         referenceSummary: lesson.reference_summary,
@@ -145,7 +143,7 @@ async function buildLessonResponse(lesson: DBLesson, database: any, c: any): Pro
     topicName: lesson.topic_name,
     worldLevel: lesson.world_level,
     orderIndex: lesson.order_index,
-    audioUrl: lesson.audio_url,
+    audioUrls: parsedAudioUrls,
     conversationScript: parsedScript,
     questions: parsedQuestions,
     referenceSummary: lesson.reference_summary,
